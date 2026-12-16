@@ -395,7 +395,7 @@ class ValidateCartView(APIView):
         # 2. Check whether cart exists
         if not cart:
             return Response({
-                "validate": False,
+                "valid": False,
                 "message": "Your cart is empty.",
                 "issues": []
             })

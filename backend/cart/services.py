@@ -96,7 +96,7 @@ def merge_guest_cart(user, session_key):
             )
 
         if quantity_to_add < guest_item.quantity:
-            result["warning"].append(
+            result["warnings"].append(
                 f"Only {quantity_to_add} units of {variant.sku} "
                 "were added because of stock limitations."
             )
