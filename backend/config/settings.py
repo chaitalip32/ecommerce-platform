@@ -58,7 +58,9 @@ INSTALLED_APPS = [
     'orders',
     'payments',
     'promotions',
-    'shipping'
+    'shipping',
+
+    'django_filters',
 ]
 
 AUTH_USER_MODEL='accounts.User'
