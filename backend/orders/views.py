@@ -13,6 +13,8 @@ from .models import Order, OrderItem
 from .serializers import CheckoutSerializer, OrderSerializer
 
 from rest_framework.generics import ListAPIView, RetrieveAPIView
+from django.utils import timezone
+from promotions.models import Coupon, CouponUsage
 
 class CheckoutView(APIView):
     permission_classes = [IsAuthenticated]
@@ -28,7 +30,7 @@ class CheckoutView(APIView):
         shipping_id = serializer.validated_data["shipping_address_id"]
         billing_id = serializer.validated_data.get("billing_address_id")
         customer_note = serializer.validated_data.get("customer_note", "")
-
+        coupon_code = serializer.validated_data.get("coupon_code", "")
         with transaction.atomic():
 
             # 1.Get customers active cart and lock it
@@ -123,8 +125,86 @@ class CheckoutView(APIView):
 
             # 6. Calculate address totals
             discount = Decimal("0.00")
+            coupon = None
+
             tax = Decimal("0.00")
             shipping = Decimal("0.00")
+
+            if coupon_code:
+
+                try:
+                    coupon = Coupon.objects.select_for_update().get(
+                        code=coupon_code
+                    )
+                except Coupon.DoesNotExist:
+                    return Response(
+                        {"error": "Invalid coupon code."},
+                        status=status.HTTP_400_BAD_REQUEST
+                    )
+
+                now = timezone.now()
+
+                if not coupon.is_active:
+                    return Response(
+                        {"error": "This coupon is inactive."},
+                        status=status.HTTP_400_BAD_REQUEST
+                    )
+
+                if now < coupon.starts_at:
+                    return Response(
+                        {"error": "This coupon is not active yet."},
+                        status=status.HTTP_400_BAD_REQUEST
+                    )
+
+                if now > coupon.expires_at:
+                    return Response(
+                        {"error": "This coupon has expired."},
+                        status=status.HTTP_400_BAD_REQUEST
+                    )
+
+                if subtotal < coupon.minimum_order_amount:
+                    return Response(
+                        {"error": "Minimum order amount not reached."},
+                        status=status.HTTP_400_BAD_REQUEST
+                    )
+
+                # Check overall usage limit
+                if (
+                    coupon.usage_limit is not None
+                    and coupon.usages.count() >= coupon.usage_limit
+                ):
+                    return Response(
+                        {"error": "Coupon usage limit reached."},
+                        status=status.HTTP_400_BAD_REQUEST
+                    )
+
+                # Check per-user usage limit
+                user_usage_count = CouponUsage.objects.filter(
+                    coupon=coupon,
+                    user=request.user
+                ).count()
+
+                if user_usage_count >= coupon.per_user_limit:
+                    return Response(
+                        {"error": "You have already used this coupon."},
+                        status=status.HTTP_400_BAD_REQUEST
+                    )
+
+                # Calculate discount
+                if coupon.discount_type == "PERCENT":
+                    discount = subtotal * coupon.discount_value / Decimal("100")
+
+                    if coupon.maximum_discount is not None:
+                        discount = min(discount, coupon.maximum_discount)
+
+                else:
+                    discount = coupon.discount_value
+
+                # Discount cannot exceed subtotal
+                discount = min(discount, subtotal)
+
+                # Round to two decimal places
+                discount = discount.quantize(Decimal("0.01"))
 
             total = subtotal - discount + tax + shipping
 
@@ -135,6 +215,7 @@ class CheckoutView(APIView):
                 payment_status = "PENDING",
                 subtotal=subtotal,
                 discount_amount=discount,
+                coupon=coupon,
                 tax_amount = tax,
                 shipping_amount =shipping,
                 total_amount= total,
@@ -145,6 +226,15 @@ class CheckoutView(APIView):
                 ),
                 customer_note=customer_note,
             )
+
+            # Record coupon usage
+            if coupon:
+                CouponUsage.objects.create(
+                    coupon=coupon,
+                    user=request.user,
+                    order=order,
+                    discount_amount=discount
+                )
 
             # 8. Create order items and reduce stock
             for item_data in order_item_data:
@@ -224,6 +314,13 @@ class CancelOrderView(APIView):
             order.status= "CANCELLED"
             order.save(update_fields=["status", "updated_at"])
 
+            # Release coupon usage when order is cancelled
+            if order.coupon:
+                CouponUsage.objects.filter(
+                    coupon = order.coupon,
+                    order=order
+                ).delete() 
+                           
             return Response(
                 {
                     "message": "Order cancelled successfully.",

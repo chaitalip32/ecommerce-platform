@@ -13,7 +13,7 @@ class Coupon(models.Model):
     description = models.CharField(max_length=255, blank=True)
     discount_type = models.CharField(max_length=10, choices=DISCOUNT_TYPES)
     discount_value = models.DecimalField(
-        max_digits=10, decimal_places=2, validators=[MinValueValidator(0)]
+        max_digits=10, decimal_places=2, validators=[MinValueValidator(0.01)]
     )
     minimum_order_amount = models.DecimalField(
         max_digits=12, decimal_places=2, default=0, validators=[MinValueValidator(0)]
@@ -49,7 +49,7 @@ class CouponUsage(models.Model):
         null=True, blank=True, related_name="coupon_usages",
     )
     order = models.ForeignKey(
-        "orders.Order", on_delete=models.CASCADE, related_name="coupon_usages"
+        "orders.Order", on_delete=models.PROTECT, related_name="coupon_usages"
     )
     discount_amount = models.DecimalField(max_digits=12, decimal_places=2)
     used_at = models.DateTimeField(auto_now_add=True)

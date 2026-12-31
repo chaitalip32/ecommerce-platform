@@ -58,6 +58,11 @@ class CheckoutSerializer(serializers.Serializer):
         required=False,
         allow_blank=True
     )
+    coupon_code = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        max_length=40
+    )
 
     def validate(self, attrs):
         user = self.context["request"].user
@@ -81,5 +86,5 @@ class CheckoutSerializer(serializers.Serializer):
             raise serializers.ValidationError({
                 "billing_address_id":"Invalid billing address."
             })
-
+        attrs["coupon_code"] = attrs.get("coupon_code", "").strip().upper()
         return attrs
