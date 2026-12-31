@@ -1,4 +1,5 @@
 from rest_framework import generics, permissions, viewsets, status
+from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.exceptions import TokenError
@@ -21,6 +22,7 @@ class RegisterView(generics.CreateAPIView):
     permission_classes = [permissions.AllowAny]
 
 class LogoutView(APIView):
+    permission_classes = [IsAuthenticated]
     def post(self,request):
         refresh_token = request.data.get("refresh")
 
@@ -45,12 +47,15 @@ class LogoutView(APIView):
 
 class ProfileView(generics.RetrieveUpdateAPIView):
     serializer_class = ProfileSerializer
+    permission_classes = [IsAuthenticated]
 
     def get_object(self):
         return self.request.user
 
 class AddressViewSet(viewsets.ModelViewSet):
     serializer_class = AddressSerializer
+    permission_classes = [IsAuthenticated]
+    
     def get_queryset(self):
         return Address.objects.filter(user=self.request.user)
 
