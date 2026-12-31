@@ -4,6 +4,7 @@ from rest_framework.response import Response
 from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework.views import APIView
+from django.db import transaction
 from .models import Address
 from .serializers import(
     RegisterSerializer,
@@ -55,13 +56,52 @@ class ProfileView(generics.RetrieveUpdateAPIView):
 class AddressViewSet(viewsets.ModelViewSet):
     serializer_class = AddressSerializer
     permission_classes = [IsAuthenticated]
-    
+
     def get_queryset(self):
         return Address.objects.filter(user=self.request.user)
 
+    @transaction.atomic
     def perform_create(self, serializer):
-        serializer.save(user=self.request.user)
+        user = self.request.user
 
+        is_first_address = not Address.objects.filter(user=user).exists()
+        is_default = serializer.validated_data.get("is_default", False)
+
+        # First address automatically becomes default
+        if is_first_address:
+            serializer.save(user=user, is_default=True)
+            return
+
+        # If the customer selects this address as default,
+        # unset the previous default address
+        if is_default:
+            Address.objects.filter(
+                user=user,
+                is_default=True
+            ).update(is_default=False)
+
+        serializer.save(user=user)
+
+    @transaction.atomic
+    def perform_update(self, serializer):
+        user = self.request.user
+        address = self.get_object()
+
+        is_default = serializer.validated_data.get(
+            "is_default",
+            address.is_default
+        )
+
+        if is_default:
+            Address.objects.filter(
+                user=user,
+                is_default=True
+            ).exclude(
+                pk=address.pk
+            ).update(is_default=False)
+
+        serializer.save()
+        
 class CustomTokenObtainPairSerializer(TokenObtainPairSerializer):
 
     def validate(self, attrs):
