@@ -141,3 +141,34 @@ class AdminPaymentListSerializer(serializers.ModelSerializer):
             "created_at",
         ]
         read_only_fields = fields
+
+
+class RazorpayPaymentCreateSerializer(PaymentCreateSerializer):
+
+    def validate_payment_method(self, value):
+        if value == "COD":
+            raise serializers.ValidationError(
+                "Cash on delivery cannot be processed through Razorpay."
+            )
+        return value
+
+    def create(self, validated_data):
+        order_id = validated_data.pop("order_id")
+        order = Order.objects.get(id=order_id)
+
+        payment = Payment.objects.create(
+            order=order,
+            provider="RAZORPAY",
+            payment_method=validated_data["payment_method"],
+            amount=order.total_amount,
+            currency="INR",
+            status="INITIATED",
+        )
+
+        return payment
+
+
+class RazorpayPaymentVerificationSerializer(serializers.Serializer):
+    razorpay_order_id = serializers.CharField()
+    razorpay_payment_id = serializers.CharField()
+    razorpay_signature = serializers.CharField()

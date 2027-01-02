@@ -23,6 +23,12 @@ class Payment(models.Model):
     provider = models.CharField(max_length=80, blank=True)
     payment_method = models.CharField(max_length=15, choices=PAYMENT_METHODS)
     transaction_id = models.CharField(max_length=150, unique=True, null=True, blank=True)
+    razorpay_order_id = models.CharField(
+        max_length=100,
+        unique=True,
+        null=True,
+        blank=True
+    )
     amount = models.DecimalField(max_digits=12, decimal_places=2, validators=[MinValueValidator(0)])
     currency = models.CharField(max_length=3, default="INR")
     status = models.CharField(max_length=10, choices=PAYMENT_STATUSES, default="INITIATED")

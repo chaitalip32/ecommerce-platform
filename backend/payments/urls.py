@@ -3,6 +3,8 @@ from .views import (
     CustomerPaymentDetailView,
     CustomerPaymentHistoryView,
     PaymentCreateView, 
+    RazorpayPaymentCreateView,
+    RazorpayPaymentVerificationView,
     DummyPaymentSuccessView, 
     DummyPaymentFailureView,
     AdminPaymentListView,
@@ -14,4 +16,6 @@ urlpatterns = [
     path("history/", CustomerPaymentHistoryView.as_view(), name="payment-history"),
     path("<int:pk>/", CustomerPaymentDetailView.as_view(), name="payment-detail"),
     path("admin/", AdminPaymentListView.as_view(), name="admin-payment-list"),
+    path("razorpay/create/", RazorpayPaymentCreateView.as_view(),name="razorpay-payment-create"),
+    path("<int:pk>/razorpay/verify/",RazorpayPaymentVerificationView.as_view(),name="razorpay-payment-verify"),
 ]
